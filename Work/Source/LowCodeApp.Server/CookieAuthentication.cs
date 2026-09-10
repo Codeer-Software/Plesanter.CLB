@@ -19,6 +19,8 @@ namespace LowCodeApp.Server
             builder.Services
                 .AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
                 .AddCookie(options => {
+                    //CLB 専用の Cookie 名。既定名 (.AspNetCore.Cookies) のままだと同一ホスト上のプリザンターの認証 Cookie と衝突・上書きするため必ず変える。
+                    options.Cookie.Name = ".CLB.Auth";
                     options.Events.OnRedirectToLogin = context =>
                     {
                         context.Response.StatusCode = 401;

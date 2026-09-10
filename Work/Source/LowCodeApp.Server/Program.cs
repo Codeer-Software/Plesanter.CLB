@@ -66,6 +66,18 @@ SystemConfig.Instance.TotpLogin = builder.Configuration.GetSection("TotpLogin").
 SystemConfig.Instance.EmailOtpLogin = builder.Configuration.GetSection("EmailOtpLogin").Get<EmailOtpLoginSettings>() ?? new();
 SystemConfig.Instance.DataSources.ToList().ForEach(e => e.ConnectionString = builder.Configuration.GetConnectionString(e.Name) ?? string.Empty);
 
+//プリザンター認証連携(SSO)。"PleasanterSso" セクションが無い/Enabled=false なら従来どおり自前ログイン。
+var pleasanterSsoSettings = builder.Configuration.GetSection("PleasanterSso").Get<PleasanterSsoSettings>() ?? new();
+builder.Services.AddSingleton(pleasanterSsoSettings);
+builder.Services.AddScoped<IPleasanterSso, PleasanterSsoService>();
+//プリザンターへの問い合わせ用 HttpClient。Cookie は要求単位でヘッダ直書き(自動管理オフ)・自動リダイレクト無効。証明書検証は無効化しない。
+builder.Services.AddHttpClient(PleasanterSsoService.HttpClientName)
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+    {
+        UseCookies = false,
+        AllowAutoRedirect = false
+    });
+
 GlobalFontSettings.FontResolver = new CustomFontResolver(SystemConfig.Instance.FontFileDirectory);
 
 // Cookie authentication.
@@ -179,6 +191,9 @@ if (SystemConfig.Instance.UseHotReload)
 
 // Cookie authentication.
 app.UseCookieAuthentication();
+
+//SSO セッションの再検証(保護APIの入口でプリザンター側の失効を反映)。認証・認可の後に置く。
+app.UseMiddleware<PleasanterSsoRevalidationMiddleware>();
 
 app.MapRazorPages();
 app.MapControllers();

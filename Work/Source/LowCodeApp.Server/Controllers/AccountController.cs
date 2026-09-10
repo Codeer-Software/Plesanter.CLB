@@ -22,18 +22,103 @@ namespace LowCodeApp.Server.Controllers
         readonly DataService _dataService;
         readonly ExternalLoginService _externalLogins;
         readonly IDistributedCache _cache;
+        readonly IPleasanterSso _sso;
 
-        public AccountController(DataService dataService, ExternalLoginService externalLogins, IDistributedCache cache)
+        public AccountController(DataService dataService, ExternalLoginService externalLogins, IDistributedCache cache, IPleasanterSso sso)
         {
             _dataService = dataService;
             _externalLogins = externalLogins;
             _cache = cache;
+            _sso = sso;
         }
 
         [Authorize]
         [HttpGet("current_user")]
-        public StringWrapper GetCurrentUser()
-            => new(DataService.GetCurrentUserId(HttpContext));
+        public async Task<IActionResult> GetCurrentUser(CancellationToken ct)
+        {
+            //プリザンター連携時は、CLB Cookie の検証時刻が古ければプリザンターへ再問い合わせして失効を反映する。
+            if (_sso.Enabled && PleasanterSsoAuth.IsSsoPrincipal(User)
+                && PleasanterSsoAuth.VerifiedAtAgeSeconds(User) > _sso.Settings.RevalidateSeconds)
+            {
+                var result = await _sso.VerifyAsync(HttpContext, ct);
+                if (result.Status != SsoVerifyStatus.Authenticated
+                    || result.Identity is null
+                    || !PleasanterSsoAuth.Matches(result.Identity, User))
+                {
+                    await PleasanterSsoAuth.SignOutAsync(HttpContext);
+                    return Unauthorized();
+                }
+                await PleasanterSsoAuth.RefreshAsync(HttpContext, result.Identity);
+            }
+            return Ok(new StringWrapper(DataService.GetCurrentUserId(HttpContext)));
+        }
+
+        //プリザンターの認証を使った SSO の入口。ブラウザがここへ来ると、届いているプリザンターの認証 Cookie を
+        //サーバー間でプリザンターに検証させ、成立したら CLB の認証 Cookie を発行して returnUrl(CLB 内のローカルパス)へ戻す。
+        //未認証ならプリザンターのログイン画面へ送る。UserId/TenantId 等はブラウザからは受け取らない。
+        [AllowAnonymous]
+        [HttpGet("sso/enter")]
+        public async Task<IActionResult> SsoEnter(string? returnUrl, CancellationToken ct)
+        {
+            if (!_sso.Enabled) return NotFound();
+
+            if (await TrySsoSignInAsync(ct))
+            {
+                return Redirect(SanitizeLocalReturnUrl(returnUrl));
+            }
+            //未認証/上流エラー/利用不可はプリザンターのログインへ。ここで自動再ログインループにしない。
+            return Redirect(NotAuthorizedUrl());
+        }
+
+        //プリザンターのログイン完了を待つ CLB 側の画面(sso-login.html)がポーリングで叩く。
+        //本人が確認できたら CLB の認証 Cookie を発行して { Authenticated: true } を返す。画面はこれを見て CLB に戻る。
+        //プリザンターの ReturnUrl が別オリジンへ戻せない制約を、CLB 側のポーリングで回避するための入口。
+        [AllowAnonymous]
+        [HttpGet("sso/check")]
+        public async Task<IActionResult> SsoCheck(CancellationToken ct)
+        {
+            if (!_sso.Enabled) return NotFound();
+            var ok = await TrySsoSignInAsync(ct);
+            return Ok(new { Authenticated = ok });
+        }
+
+        //届いているプリザンター Cookie を検証し、本人を CLB ユーザーに対応付けて CLB Cookie を発行する。成立したら true。
+        async Task<bool> TrySsoSignInAsync(CancellationToken ct)
+        {
+            var result = await _sso.VerifyAsync(HttpContext, ct);
+            if (result.Status != SsoVerifyStatus.Authenticated || result.Identity is null) return false;
+            var clbUser = await ResolveClbUserAsync(result.Identity);
+            if (clbUser is null) return false;
+            await PleasanterSsoAuth.SignInAsync(HttpContext, clbUser.Value.UserId, clbUser.Value.DisplayName, result.Identity.TenantId, result.Identity.UserId);
+            return true;
+        }
+
+        string NotAuthorizedUrl()
+            => string.IsNullOrEmpty(_sso.Settings.LoginUrl) ? _sso.Settings.InternalBaseUrl : _sso.Settings.LoginUrl;
+
+        //プリザンターのログインIDを CLB のユーザーモジュール(AppUser)の行に解決する。
+        //行が無く AutoProvisionUser=true なら、プリザンターのログインIDで作成する(パスワードはランダム。CLB からのパスワードログインには使わせない)。
+        //返すのは CLB のユーザー識別子(整数の Id 文字列)と表示名。見つからなければ null(=利用不可)。
+        async Task<(string UserId, string DisplayName)?> ResolveClbUserAsync(PleasanterIdentity id)
+        {
+            var accounts = LoginAccountStore.Create(DesignerService.GetDesignData(), _dataService.DbAccess);
+            if (accounts == null) return null;
+            var account = await accounts.FindByExternalLoginNameAsync(id.LoginId);
+            if (account == null && _sso.Settings.AutoProvisionUser && accounts.HasPassword)
+            {
+                await accounts.AddAsync(id.LoginId, Guid.NewGuid().ToString("N"));
+                account = await accounts.FindByExternalLoginNameAsync(id.LoginId);
+            }
+            if (account == null) return null;
+            return (account.UserId, string.IsNullOrEmpty(account.DisplayName) ? id.Name : account.DisplayName);
+        }
+
+        //returnUrl は CLB 内のローカルパスに限定(オープンリダイレクト防止)。
+        static string SanitizeLocalReturnUrl(string? url)
+        {
+            if (string.IsNullOrEmpty(url) || !url.StartsWith('/') || url.StartsWith("//")) return "/";
+            return url;
+        }
 
         //Sole issuer of the antiforgery token cookie. login.html fetches this before
         //every login attempt, and the WASM client fetches it at startup.
@@ -52,6 +137,11 @@ namespace LowCodeApp.Server.Controllers
             {
                 Password = SystemConfig.Instance.AllowPasswordLogin,
                 Providers = _externalLogins.Options,
+                //プリザンター SSO 有効時、未認証のブラウザはログイン待ち画面(sso-login.html)へ送る(index.html が使う)。
+                Sso = _sso.Enabled,
+                //ログイン待ち画面がプリザンターのログイン/ログアウトを開くための URL。
+                SsoLoginUrl = _sso.Enabled ? _sso.Settings.LoginUrl : null,
+                SsoLogoutUrl = _sso.Enabled ? $"{_sso.Settings.InternalBaseUrl.TrimEnd('/')}/users/logout" : null,
             };
 
         [HttpPost("login")]
@@ -134,6 +224,16 @@ namespace LowCodeApp.Server.Controllers
         [HttpPost("logout")]
         public async Task<IActionResult> Logout(bool mobile = false)
         {
+            //プリザンター連携時: CLB をサインアウトし、CLB のログイン待ち画面(sso-login.html)へ戻す。
+            //待ち画面は自動入場せず「ログイン」ボタンを出す。プリザンターのセッションが生きていれば、押したときに
+            //Pleasanter 画面を開かずそのまま CLB に入る(再認証が要るのはプリザンター側も切れているときだけ)。
+            //プリザンターごとログアウトしたいときは待ち画面の「プリザンターからもログアウト」から。ここで自動再ログインループにはしない。
+            if (!mobile && _sso.Enabled && PleasanterSsoAuth.IsSsoPrincipal(User))
+            {
+                await PleasanterSsoAuth.SignOutAsync(HttpContext);
+                return Ok(new LogoutResult { Redirect = "/sso-login.html?prompt=1" });
+            }
+
             if (!mobile)
             {
                 var provider = await _externalLogins.GetSignOutProviderAsync(User);

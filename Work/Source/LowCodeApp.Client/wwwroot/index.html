@@ -73,6 +73,26 @@
       }
 
       const safe = sanitizeReturnUrl(location.pathname + location.search + location.hash);
+
+      // プリザンター SSO が有効なら、まず sso/enter で「既にプリザンターにログイン済みか」を確かめる。
+      // ログイン済みならそのまま入場、未ログインなら CLB のログイン待ち画面(sso-login.html)へ。
+      try {
+        const opt = await fetch("/api/account/login_options", { credentials: "include", cache: "no-store" });
+        if (opt.ok) {
+          const o = await opt.json();
+          if (o?.sso ?? o?.Sso) {
+            const chk = await fetch("/api/account/sso/check", { credentials: "include", cache: "no-store" });
+            if (chk.ok && ((await chk.json())?.authenticated)) {
+              // プリザンター認証済み → CLB Cookie 発行済み。本体をリロードして入場。
+              location.reload();
+              return;
+            }
+            location.replace(`/sso-login.html?returnUrl=${encodeURIComponent(safe)}`);
+            return;
+          }
+        }
+      } catch { }
+
       if (safe === "/" || safe === "") {
         location.replace("/login.html");
       } else {
