@@ -4,12 +4,15 @@
 
 ## 接続先 DB / データソース
 
-- （データソース名・種別・接続先の概要。本番 DB を指すかどうか。`AllowCliSqlAccess` を付けてよいデータソース）
+- `SampleSQLite`（SQLite / `Local/Data/sqlite_sample_v2.db`）: AppUser（ログインユーザー）だけ。`AllowCliSqlAccess: true`
+- `Pleasanter`（PostgreSQL / Azure `plesanter_test`）: **Pleasanter 本体が使っている DB をそのまま参照・更新する**（検証用・使い捨て。本番ではない）。`AllowCliSqlAccess: true`。
+  Pleasanter のテーブル構造は変更しない（VIEW も作らない）。読むのはクエリモジュール、書くのはリポジトリモジュール（SQL 実行フィールド）経由のみ
 
 ## デプロイ先 / 動作確認
 
-- （デプロイ先の名前と用途。開発用で `AllowCliDeploy` を付けてよいもの／本番など CLI から送ってはいけないもの）
-- （動作確認サーバーの起動方法。ホスト同居なら `dotnet run` の対象プロジェクト。URL 自体はマシン固有なので `LocalEnvironment.md` の `ServerUrl:` に書く）
+- `local`（FileSystem / `Local/Designs`）: 開発用。`AllowCliDeploy: true`
+- CLB: `dotnet run --project Source/LowCodeApp.Server --launch-profile https`（https://localhost:7137）。Pleasanter SSO が有効なので、Pleasanter（http://localhost:59803、`Local/run-pleasanter.ps1`）を先に起動してブラウザでログインしておく。
+  自動テストで SSO を使わないときは環境変数 `PleasanterSso__Enabled=false` で起動して admin/admin
 
 ## 命名規約
 
@@ -17,12 +20,17 @@
 
 ## 業務ルール
 
-- （このアプリ固有の業務的な前提・制約）
+- 設備管理マップは Pleasanter の「設備台帳」「点検履歴」サイトのデータをそのまま使う。列対応・内部項目（Ver / 履歴 / Updator / Items / Links）の扱いは `docs/pleasanter-integration.md`
+- Pleasanter 本体のソース・CLB ホストの C# は触らない。ローコード設定（JSON / SQL / スクリプト）だけで対応する
+- 画面モジュールに SQL を書かない。参照はクエリモジュール、更新はリポジトリモジュール（`PleasanterEquipmentRepository` / `PleasanterInspectionRepository`）経由
 
 ## 既存資産
 
-- （既にあるモジュール / マスタ / ページフレーム等、踏襲すべきもの）
+- `Modules/Pleasanter/`（設備管理マップ一式）、`Enums/`（EquipmentStatus / InspectionResult / Inspectors / Factory）、`Resources/factory_map.png`（工場レイアウト。両工場を 1 枚に並べた 1000×560px）
 
 ## 作業中に得た知見（追記していく）
 
-- （業務ルール・命名・接続先など、作業中に判明したことをユーザー確認のうえ追記）
+- Pleasanter は日時列をサーバーのローカル時刻（JST）の壁時計値で保存し、`UpdatedTime` / `CreatedTime` だけ DB 時刻（Azure = UTC）。CLB の日時フィールドは `SaveAsUtc=false`、更新日時は SQL で JST 変換
+- Pleasanter の API 経由の作成は `Links` テーブルを書かない（画面の「リンク」表示は `Links` を見る）。サンプル投入後に補完した
+- MarkerList の `OnClickMarker` は実行時に `(string id)` で呼ばれる（designcheck の引数なし判定は誤検知。`SuppressedDesignChecks` で抑止済み）
+- `new` で作るダイアログモジュールの SelectField は enum 候補が出ないことがあるので `Candidates` 直書きにしている

@@ -1,0 +1,21 @@
+{
+  "Name": "InspectionResult",
+  "ValueType": "Number",
+  "Members": [
+    {
+      "Name": "Normal",
+      "Value": "100",
+      "DisplayText": "正常"
+    },
+    {
+      "Name": "Caution",
+      "Value": "200",
+      "DisplayText": "注意"
+    },
+    {
+      "Name": "Abnormal",
+      "Value": "300",
+      "DisplayText": "異常"
+    }
+  ]
+}

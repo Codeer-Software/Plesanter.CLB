@@ -1,0 +1,26 @@
+{
+  "Name": "Inspectors",
+  "ValueType": "String",
+  "Members": [
+    {
+      "Name": "Yamada",
+      "Value": "山田",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Sato",
+      "Value": "佐藤",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Suzuki",
+      "Value": "鈴木",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Tanaka",
+      "Value": "田中",
+      "DisplayText": ""
+    }
+  ]
+}

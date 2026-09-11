@@ -1,0 +1,26 @@
+{
+  "Name": "EquipmentStatus",
+  "ValueType": "Number",
+  "Members": [
+    {
+      "Name": "Normal",
+      "Value": "100",
+      "DisplayText": "正常"
+    },
+    {
+      "Name": "NeedsInspection",
+      "Value": "200",
+      "DisplayText": "要点検"
+    },
+    {
+      "Name": "Failure",
+      "Value": "300",
+      "DisplayText": "故障"
+    },
+    {
+      "Name": "Stopped",
+      "Value": "400",
+      "DisplayText": "停止中"
+    }
+  ]
+}

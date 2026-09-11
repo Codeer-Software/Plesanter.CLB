@@ -1,0 +1,26 @@
+{
+  "Name": "OrderStatus",
+  "ValueType": "Number",
+  "Members": [
+    {
+      "Name": "Draft",
+      "Value": "100",
+      "DisplayText": "下書き"
+    },
+    {
+      "Name": "Ordered",
+      "Value": "200",
+      "DisplayText": "発注済"
+    },
+    {
+      "Name": "Received",
+      "Value": "300",
+      "DisplayText": "入荷済"
+    },
+    {
+      "Name": "Canceled",
+      "Value": "400",
+      "DisplayText": "取消"
+    }
+  ]
+}

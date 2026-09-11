@@ -1,0 +1,16 @@
+{
+  "Name": "Factory",
+  "ValueType": "String",
+  "Members": [
+    {
+      "Name": "Factory1",
+      "Value": "第一工場",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Factory2",
+      "Value": "第二工場",
+      "DisplayText": ""
+    }
+  ]
+}

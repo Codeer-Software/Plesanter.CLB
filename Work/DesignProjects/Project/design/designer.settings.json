@@ -4,6 +4,11 @@
       "Name": "SampleSQLite",
       "DataSourceType": "SQLite",
       "AllowCliSqlAccess": true
+    },
+    {
+      "Name": "Pleasanter",
+      "DataSourceType": "PostgreSQL",
+      "AllowCliSqlAccess": true
     }
   ],
   "FileStorageNames": [

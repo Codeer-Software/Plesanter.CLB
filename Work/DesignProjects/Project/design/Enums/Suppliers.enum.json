@@ -1,0 +1,26 @@
+{
+  "Name": "Suppliers",
+  "ValueType": "String",
+  "Members": [
+    {
+      "Name": "Towa",
+      "Value": "東和機工",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Sankyo",
+      "Value": "三共ベアリング",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Nisshin",
+      "Value": "日進電機",
+      "DisplayText": ""
+    },
+    {
+      "Name": "Asahi",
+      "Value": "アサヒ油圧",
+      "DisplayText": ""
+    }
+  ]
+}
