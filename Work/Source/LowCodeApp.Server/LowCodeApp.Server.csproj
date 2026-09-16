@@ -5,12 +5,15 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
     <ProjectReference Include="..\LowCodeApp.Client\LowCodeApp.Client.csproj" />
     <PackageReference Include="Codeer.LowCode.Blazor.DbAccess" Version="0.1.0" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Codeer.LowCode.Blazor.Extras.Server" Version="0.11.0" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.10.0" />
+    <!-- Extras.Server が引く Azure.AI.OpenAI 2.1.0 は、Microsoft.Extensions.AI.OpenAI が引く OpenAI 2.13 と組み合わせると実行時に MissingMethodException になる (ChatCompletionOptions の内部 API 変更) ので、OpenAI 2.9 以降向けの版に上げる -->
+    <PackageReference Include="Azure.AI.OpenAI" Version="2.9.0-beta.1" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Storage.Blobs" Version="12.29.2" />
     <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" Version="10.0.12" />

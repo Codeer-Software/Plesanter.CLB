@@ -33,6 +33,8 @@ namespace LowCodeApp.Server.Services
         public AISettings AISettings { get; set; } = new();
         //AIChatField のサーバー側 (AI/AIChatAgentTable)。AI が読むデータソース等
         public AIChatSettings AIChat { get; set; } = new();
+        //AIChatField の Agent "PleasanterMcp" (AI/PleasanterMcpAgent) が繋ぐ Pleasanter の MCP サーバー (URL と API キー)
+        public PleasanterMcpSettings PleasanterMcp { get; set; } = new();
         //ID/パスワードのログイン (表・列はユーザーモジュールのデザインから: IdField / LoginAccountContractField / PasswordHashField)。外部 IdP 専用にするなら false (ログイン画面はプロバイダのボタンだけになる)
         public bool AllowPasswordLogin { get; set; } = true;
         //外部 IdP (Entra ID / Google / AWS Cognito / OIDC) = 種類ごとの設定 (使うものだけ書けばよい)。実体 (IExternalLoginProvider) は Services/ExternalLoginTable が組み立てる

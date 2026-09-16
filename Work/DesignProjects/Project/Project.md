@@ -26,9 +26,13 @@
 
 ## 既存資産
 
+- `Modules/Invoice/`（請求書 AI 取込一式。`docs/pleasanter-integration.md`「請求書 AI 取込」。サンプル請求書は `docs/samples/`）
 - `Modules/Pleasanter/`（設備管理マップ一式）、`Enums/`（EquipmentStatus / InspectionResult / Inspectors / Factory）、`Resources/factory_map.png`（工場レイアウト。両工場を 1 枚に並べた 1000×560px）
 
 ## 作業中に得た知見（追記していく）
+
+- Pleasanter 本体の URL はデモ環境の固定値 `http://localhost:59803`（`InvoiceIntake.mod.cs` / `PleasanterInvoice.mod.cs` の「Pleasanter で開く」リンク）。環境を変えたらここを直す
+- AI OCR（AITextAnalyzerField のファイル取込）は Azure Document Intelligence を設定していないので、ホスト側 `AI/OpenAIVisionOcr.cs` が Azure OpenAI の vision で文字起こしして Extras の項目抽出に渡している（`AISettings.DocumentAnalysisEndPoint` を設定すればそちらが使われる）
 
 - Pleasanter は日時列をサーバーのローカル時刻（JST）の壁時計値で保存し、`UpdatedTime` / `CreatedTime` だけ DB 時刻（Azure = UTC）。CLB の日時フィールドは `SaveAsUtc=false`、更新日時は SQL で JST 変換
 - Pleasanter の API 経由の作成は `Links` テーブルを書かない（画面の「リンク」表示は `Links` を見る）。サンプル投入後に補完した

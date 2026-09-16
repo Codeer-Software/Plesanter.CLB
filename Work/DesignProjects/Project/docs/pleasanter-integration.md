@@ -101,3 +101,67 @@ Pleasanter 側: 「部品マスタ」(品番=ClassA / 品名=Title / カテゴ�
 
 - サイトとサンプルデータの作り直し: `docs/pleasanter_setup.py`（Pleasanter API を叩くだけ。既存サイトがあると同名で二重に作るので先に消す）。作り直したら `Links` の補完 SQL も再実行する（API 経由の作成は `Links` を書かないため）
 - 接続文字列: `Source/LowCodeApp.Server/appsettings.Development.json` と `design/designer.settings.Development.json` の `Pleasanter`（どちらも gitignore）
+
+## AI アシスタント（Pleasanter の MCP サーバーを AIChatField から使う。2026-09-12）
+
+サイドバー「AI アシスタント」（`design/Modules/Pleasanter/PleasanterAssistant.mod.json`）。AIChatField（Agent = `PleasanterMcp`、DocumentFolder = `PleasanterMcp`）だけのページ。
+ユーザーの発言をホストの Agent が受け、LLM（Azure OpenAI）が **Pleasanter の MCP サーバー**（`/mcp`、Streamable HTTP、X-API-Key 認証）のツール
+（GetItems / GetItem / CreateViewJson / AddItem / UpdateItem / DeleteItem / GetSite / GetSiteIdByTitle / GetUsers / ビュー系 / SendEmail 等）を呼んで答える。DB 直読みではなく Pleasanter の公式 API 経由なので、権限・履歴・通知は Pleasanter 本体の流儀のまま。
+
+| 場所 | 内容 |
+|---|---|
+| Pleasanter 側 | `Implem.Pleasanter/App_Data/Parameters/McpServer.json` の `Enabled: true`（本体コードは無改造。パラメータ変更のみ。`ReadOnlyMode: true` にすると取得系ツールだけになる）。呼び出しは `McpLogs`（管理画面「MCP ログ」）に記録される。認証は Administrator の API キー（`Local/pleasanter-api-key.txt` と同じもの） |
+| CLB ホスト（C#・最小） | `Source/LowCodeApp.Server/AI/PleasanterMcpAgent.cs`（IAIChatAgent。ModelContextProtocol の HttpClientTransport で接続し、ツールを Microsoft.Extensions.AI の FunctionInvokingChatClient に渡す）、`AI/PleasanterMcpSettings.cs`、`AI/AIChatAgentTable.cs` に `"PleasanterMcp"` を 1 行、`Services/SystemConfig.cs` / `Program.cs` に設定の読み込み。NuGet `ModelContextProtocol` を追加 |
+| 設定 | `appsettings.Development.json`（gitignore）の `AISettings`（Azure OpenAI の `OpenAIEndPoint` / `OpenAIKey` / `ChatModel`）と `PleasanterMcp`（`Url` = `http://localhost:59803/mcp`、`ApiKey`）。`appsettings.json` には Url だけ |
+| 補足文書 | `design/Resources/PleasanterMcp/sites.md` — サイト ID・列の表示名と内部名・状態コード・使い方のヒント。system プロンプトに入る。サイトや列を増やしたらここを更新する |
+
+LLM が `GetItems` の viewJson を自分で組み立てる（CreateViewJson の引数の形のまま渡す）と Pleasanter が `Invalid json data` を返す。プロンプトの指示だけでは防げなかったので、Agent 側（`NormalizeViewJsonAsync`）でその形を検出して自動的に `CreateViewJson` を呼び、正しい View 文字列に置き換えてから GetItems を実行している。
+
+会話履歴は ConversationId ごとにサーバーのメモリ（ユーザーの発言と最終の返事だけ）。追加・更新・削除はユーザーが明示的に頼んだときだけ行うよう system プロンプトで指示している（強制ではないので、本番で読み取り専用にしたいときは Pleasanter 側の `ReadOnlyMode` か、権限を絞ったユーザーの API キーを使う）。
+
+### RAG（Pleasanter の AI連携 → Azure OpenAI Vector Store → CLB の意味検索ツール。2026-09-12 追加）
+
+Pleasanter 1.5.8 の「AI連携（AiConnect）」は、レコードの作成・更新・削除のたびにレコードを Markdown（サイト設定の Format）にして外部ナレッジ（Dify / OpenAI Vector Store / ローカル Markdown）へ**送る**機能で、検索・回答の口は無い。
+このデモでは OpenAI プロバイダで **Azure OpenAI の Vector Store** に同期し、CLB の Agent に検索ツールを 1 つ足して「MCP（構造化データ）＋ RAG（文章の意味検索）」の両方を使う。
+
+| 場所 | 内容 |
+|---|---|
+| Pleasanter パラメータ | `App_Data/Parameters/AiConnect.json`: `Rag.Enabled: true` / `DeleteEnabled: true` / `OutputFilePath: Work/Local/PleasanterRag`（Markdown の書き出し先。必須）/ `ProviderEndpoints.OpenAi: https://<resource>.openai.azure.com/openai/v1`（Azure の v1 互換 API。API キーは Bearer で通る）。本体コード無改造 |
+| Pleasanter サイト設定 | 5 サイトそれぞれの `SiteSettings.AiProviders[0]`（Id 1、ProviderType `OpenAi`、Format は業務列を並べた Markdown、ConnectionSetting は `{Endpoint, VectorStoreId, ApiKey}`）。管理画面（サイト設定 > AI連携）が Administrator の TOTP 無しでは触れないため、`docs/pleasanter_rag_setup.py sql` で SQL を生成して `sql` CLI で投入した。**Pleasanter が出力する値には列の単位（℃ 等）が付くので Format に単位を書かない** |
+| 初期同期 | AI連携は「変更があったレコード」だけ送るため、既存 79 件は `docs/pleasanter_rag_setup.py seed` で Pleasanter と同じファイル名（`pleasanter-<テナント>-<サイト>-<連携ID>-result-<ID>.md`）・同じ書式で Vector Store に投入した（レコードは触らない）。以後は Pleasanter が同名ファイルを置き換える（更新→約 2 秒で新ファイルが追加されるのを確認済み。旧版は次回同期時に削除） |
+| Vector Store | `<VectorStoreId>`（`appsettings.Development.json` の `PleasanterMcp.VectorStoreId` / スクリプトは環境変数 `AZURE_OPENAI_VECTOR_STORE_ID`）。Azure では `vector_stores/{id}/search` が無い（404）ので、CLB 側は **Responses API の file_search**（`include: file_search_call.results`）で抜粋を取る |
+| CLB | `PleasanterMcpAgent.SearchPleasanterKnowledge` ツール（`appsettings` の **`PleasanterMcp.UseRag: true`** かつ `VectorStoreId` があるときだけ付く。`appsettings.json` の既定は false、`appsettings.Development.json` で true にしてある。false にすると MCP だけの構成に戻る）。ページの例文ラベルは MCP 用と RAG 用の 2 行。system プロンプトで「文章から探す質問は意味検索、条件・集計は GetItems、根拠レコードの URL を添える」と指示 |
+
+使い分けの例: 「要点検の設備は」→ MCP の GetItems。「モーター異音について過去にどう対応した？」→ 意味検索で設備台帳・点検履歴・発注・明細を横断し、根拠 URL 付きで回答（確認済み）。
+
+
+## 請求書 AI 取込（AI OCR → 確認 → Pleasanter に登録。2026-09-15）
+
+サイドバー「請求書 AI 取込」（`design/Modules/Invoice/`）。取引先から届いた請求書の**画像 (PNG / JPG) か PDF** をアップロードすると AI が読み取ってヘッダと明細を画面に入れ、
+確認・修正して［Pleasanter に登録］すると Pleasanter の 2 サイト「請求書」「請求明細」に 1 トランザクションで書き込む（Pleasanter だけなら 1 件ずつ手入力になる作業）。
+登録直後に「Pleasanter で開く」（新しいタブでレコード画面）が出る。登録済みの一覧は画面に持たない（Pleasanter 側で見る）。
+
+Pleasanter 側: 「請求書」(SiteId **90**。請求書番号=ClassA / 件名=Title / 取引先=ClassB (東和機工 / 三共ベアリング / 日進電機 / アサヒ油圧) / 担当者=ClassC / 取込元=ClassD / 状態=Status 100 未確認・200 確認済・300 支払済・400 差戻 / 請求日=DateA / 支払期限=DateB / 小計=NumA / 消費税=NumB / 合計=NumC / 備考=DescriptionA)、
+「請求明細」(SiteId **91**。請求書=ClassA リンク / 品名=Title / 単位=ClassB / 数量=NumA / 単価=NumB / 金額=NumC / 備考=DescriptionA)。`docs/pleasanter_invoice_setup.py` で作成（レコードは投入しない）。
+
+```
+画面      InvoiceIntake            AITextAnalyzerField (Analyzer) + ヘッダ項目 + 明細グリッド (行モジュール InvoiceLineRow) + [Pleasanter に登録] + 登録済み一覧。DbTable 無し
+行        InvoiceLineRow           明細 1 行 (品名・摘要 / 数量 / 単位 / 単価 / 金額 / 備考)。DbTable 無し
+参照      PleasanterInvoice        クエリモジュール (請求書サイトの Results を SELECT)。登録後に請求書番号から ResultId を引き直すのに使う
+更新      PleasanterInvoiceRepository   InsertInvoice (Items 採番 → Results。Ver=1 / Creator・Updator = CLB の現在ユーザー) + InsertInvoiceLines (明細 JSON → Items / Results / Links)。常に新規追加
+サンプル  docs/samples/invoice_*.png|jpg|pdf   7 通 (4 社・2 レイアウト。docs/samples/make_samples.js で HTML から生成。Playwright は tools/node_modules を使う: cd tools && NODE_PATH=$PWD/node_modules node ../docs/samples/make_samples.js)
+```
+
+### AI 取込の仕組みと精度のチューニング
+
+- AITextAnalyzerField（Extras）は「ファイル → 文字起こし → モジュール定義（フィールドの DisplayName・型・候補）に合わせた項目抽出」の 2 段。抽出は Azure OpenAI（`AISettings.ChatModel`）
+- **文字起こしは Azure Document Intelligence（`AISettings.DocumentAnalysisEndPoint`）が標準**だが、この環境では未設定なので、ホスト側 `Source/LowCodeApp.Server/AI/OpenAIVisionOcr.cs` が **Azure OpenAI の vision（Responses API の input_image / input_file）**で Markdown に書き起こし、Extras の `AITextAnalyzeService.TextToDataAsync` に渡している（`Controllers/AITextAnalyzeController.cs` で呼び分け。Document Intelligence を設定すればそちらが使われる）。追加の Azure リソースは不要。実測 6〜8 秒
+- `Analyzer.Remarks` が AI への補足指示（請求元と宛先の区別、担当者の取り方、日付の形式、明細の行の取り方）。精度を直すときはまずここ
+- SelectField（取引先 / 担当者）は **`EnumName` ではなく `Candidates` 直書き**（候補マッチングは Candidates を見る。enum だと空になる）。「株式会社 東和機工」のように候補と表記が違って空になったときは、原文を入れる隠しフィールド `SupplierRaw` から法人格・空白を除いて候補に寄せる（`Analyzer_DataImportCompleted`）
+- 明細の金額合計と小計が合わないときは Toaster で知らせる（値は AI が読んだものを残す）。明細を手で直すと金額・小計・税・合計を再計算
+
+### ハマった点
+
+- Extras.Server 0.11.0 が引く `Azure.AI.OpenAI 2.1.0` と、`Microsoft.Extensions.AI.OpenAI 10.10.0` が引く `OpenAI 2.13.0` の組み合わせで、項目抽出の `CompleteChatAsync` が `MissingMethodException (ChatCompletionOptions.get_SerializedAdditionalRawData)` になる。Server の csproj で `Azure.AI.OpenAI` を `2.9.0-beta.1`（OpenAI 2.9 以降向け）に上げて解消
+- PostgreSQL の `jsonb_to_recordset(...) WITH ORDINALITY AS x(列定義..., ordinality)` は構文エラー（列定義リストと ordinality 名は同時に書けない）。使わないので外した
+- AITextAnalyzeController は例外を「AI analysis failed. Retrying may succeed.」に丸めるので、原因はサーバーログ（`Local/clb-server.log` の `AI analysis (file) failed`）で見る
