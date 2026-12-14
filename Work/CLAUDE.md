@@ -1,6 +1,6 @@
 # Codeer.LowCode.Blazor.Starter - Claude Code 向けガイド
 
-このリポジトリは Codeer.LowCode.Blazor（Blazor 向けローコードフレームワーク、NuGet 配布の商用製品）で
+このリポジトリは Elaphos（パッケージ ID・名前空間は Codeer.LowCode.Blazor。Blazor 向けローコードフレームワーク、NuGet 配布の商用製品）で
 アプリケーションを始めるための**ビルド可能な完成形**。
 用語: **ホスト**＝デザインプロジェクト（画面・データ・スクリプト＝ローコードで作る中身）を動かす C# アプリケーション。
 このリポジトリにあるのはホスト。デザインプロジェクトはデザイナ（またはテンプレート CLI）で作り、ホストの `DesignFileDirectory` にデプロイする。

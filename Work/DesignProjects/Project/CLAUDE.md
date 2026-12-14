@@ -1,10 +1,10 @@
-# Codeer.LowCode.Blazor デザインワークスペース
+# Elaphos デザインワークスペース
 
-このフォルダで Claude Code を起動し、Codeer.LowCode.Blazor のデザインファイル（JSON / C# スクリプト / SQL / CSS）を編集する。デザイナ（GUI アプリ）と並行して使う。
+このフォルダで Claude Code を起動し、Elaphos のデザインファイル（JSON / C# スクリプト / SQL / CSS）を編集する。デザイナ（GUI アプリ）と並行して使う。
 
 ## 質問にも答える（作るだけではない）
 
-ユーザーが「このワークスペースの使い方」「Codeer.LowCode.Blazor の機能・用語」「デザインの作り方」などを**質問**してきたら、いきなりファイルを作らず、まず質問に答える。根拠は次の 3 つ:
+ユーザーが「このワークスペースの使い方」「Elaphos の機能・用語」「デザインの作り方」などを**質問**してきたら、いきなりファイルを作らず、まず質問に答える。根拠は次の 3 つ:
 
 - `./ClaudeCodeForDesigner/CLAUDE.md` と `./ClaudeCodeForDesigner/Docs/` — CLB の作り方・仕様・パターン集
 - `./ClaudeCodeForDesigner/` 配下の自動生成リファレンス（フィールドカタログ・仕様・デフォルト JSON・サンプル）

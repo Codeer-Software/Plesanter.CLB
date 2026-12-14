@@ -1,4 +1,4 @@
-# Pleasanter × Codeer.LowCode.Blazor 連携デモ「設備管理マップ」
+# Pleasanter × Elaphos 連携デモ「設備管理マップ」
 
 Pleasanter（v1.5.8.0 / Azure PostgreSQL `plesanter_test`）の「設備台帳」「点検履歴」を、CLB が **同じ DB を直接参照・更新**して
 工場レイアウト上の設備マップとして見せるデモ。データは複製しない。Pleasanter 本体・CLB ホスト（C#）はどちらも無改造で、
